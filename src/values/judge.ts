@@ -46,7 +46,10 @@
  *   produce it). A value the adapter computes from several recorded numbers (a share, a time left, a sum over programs —
  *   no recording carries the result) is proven by the operation over them instead: `computed` names a sum, mean,
  *   difference or quotient of recorded numbers, each in its unit and its file, worked out in the datapoint's unit
- *   (round 182). Needs the recorded values (`unitValues`); a live tree (`partialTree`) is not judged.
+ *   (round 182). A file of the suite (`.js`, `.ts`, …) is no recording: its numbers are the test's own. A number that
+ *   stands only encoded in its recording (a base64 or hex frame) is named by its exact place, `encoded`, and the judge
+ *   decodes it itself, never searching the bytes (round 204). Needs the recorded values (`unitValues`); a live tree
+ *   (`partialTree`) is not judged.
  *
  * A finding the adapter cannot fix is declared in `test/readable-values.json` —
  * `{ "<pattern>": { "<rule>": "<reason>" } }`, the pattern without namespace, `*` standing for
@@ -99,7 +102,8 @@ export const DECLARATION_FILE = "test/readable-values.json";
  * The recorded values of the `unit-value` rule, relative to the adapter root:
  * `{ "<pattern>": { "id": "<datapoint>", "recorded": <number>, "unit": "<its unit>", "file": "test/<recording>" } }`, or for
  * a computed value `{ "<pattern>": { "id": "<datapoint>", "computed": { "<sum|mean|difference|quotient|product|min|max>": [<terms>] } } }`,
- * a term being a recorded number `{ "recorded", "unit", "file" }` or another operation.
+ * a term being a recorded number `{ "recorded", "unit", "file" }` or another operation. A recorded number that stands
+ * encoded in a JSON recording also carries {@link Encoded} as `encoded`.
  */
 export const UNIT_VALUES_FILE = "test/unit-values.json";
 
@@ -723,12 +727,32 @@ function rawFindings(
 /** A number token as a recording writes it (JSON, XML, a text protocol). */
 const NUMBER_TOKEN = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
 
+/** A file of the test suite — code, whose numbers the test sets itself. */
+const SUITE_FILE = /\.[cm]?[jt]sx?$/i;
+
+/** Where a number stands in an encoded text of a JSON recording: an unsigned integer in the decoded bytes. */
+interface Encoded {
+  /** The keys and list positions that lead to the text. */
+  field: (string | number)[];
+  encoding: "base64" | "hex";
+  /** The first byte of the number, counted from 0. */
+  offset: number;
+  /** How many bytes it takes, 1 to 6. */
+  bytes: number;
+  /** The byte order, required for more than one byte. */
+  order?: "big" | "little";
+}
+
 /** One recorded number of a {@link UNIT_VALUES_FILE} entry. */
 interface Leaf {
   recorded: number;
   unit: string;
   file: string;
+  encoded?: Encoded;
 }
+
+const ENCODED_SHAPE =
+  '"encoded" expects { "field": [<key or position>, …], "encoding": "base64" or "hex", "offset": <first byte, from 0>, "bytes": <1 to 6>, "order": "big" or "little" (for more than one byte) }';
 
 const LEAF_FIELDS =
   '"recorded": <number>, "unit": "<its unit>", "file": "test/<recording>"';
@@ -834,7 +858,7 @@ function unitValueFindings(
     const computed =
       isRecord(entry) &&
       "computed" in entry &&
-      !("recorded" in entry || "unit" in entry || "file" in entry);
+      !["recorded", "unit", "file", "encoded"].some((k) => k in entry);
     if (
       !isRecord(entry) ||
       typeof entry.id !== "string" ||
@@ -962,7 +986,7 @@ function parseTerm(raw: unknown, leaves: Leaf[]): Term | string {
     if (!isLeaf(raw)) {
       return TERM_SHAPE;
     }
-    leaves.push({ recorded: raw.recorded, unit: raw.unit, file: raw.file });
+    leaves.push(raw);
     return { value: raw.recorded, unit: raw.unit };
   }
   const list = raw[op];
@@ -981,9 +1005,87 @@ function parseTerm(raw: unknown, leaves: Leaf[]): Term | string {
   return { op, terms };
 }
 
+function isEncoded(v: unknown): v is Encoded {
+  return (
+    isRecord(v) &&
+    Array.isArray(v.field) &&
+    v.field.length > 0 &&
+    v.field.every((k) => typeof k === "string" || typeof k === "number") &&
+    (v.encoding === "base64" || v.encoding === "hex") &&
+    Number.isInteger(v.offset) &&
+    Number(v.offset) >= 0 &&
+    Number.isInteger(v.bytes) &&
+    Number(v.bytes) >= 1 &&
+    Number(v.bytes) <= 6 &&
+    (v.order === "big" ||
+      v.order === "little" ||
+      (v.order === undefined && v.bytes === 1))
+  );
+}
+
+/**
+ * The bytes of an encoded text; Buffer skips or cuts at what it cannot read, so the text is held against the bytes.
+ *
+ * @param text the encoded text
+ * @param encoding its encoding
+ * @returns the bytes, or undefined when the text is not in that encoding
+ */
+function decode(
+  text: string,
+  encoding: Encoded["encoding"],
+): Buffer | undefined {
+  const bytes = Buffer.from(text, encoding);
+  const plain = (t: string): string =>
+    encoding === "hex" ? t.toLowerCase() : t.replace(/=+$/, "");
+  return plain(bytes.toString(encoding)) === plain(text) ? bytes : undefined;
+}
+
+/**
+ * Why the number does not stand at the encoded place an entry names.
+ *
+ * @param leaf the recorded number with its file
+ * @param place the encoded place
+ * @param text the text of the recording
+ * @returns the fault, or undefined when the bytes there are the number
+ */
+function notEncoded(
+  leaf: Leaf,
+  place: Encoded,
+  text: string,
+): string | undefined {
+  const at = `${leaf.file} at ${JSON.stringify(place.field)}`;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return `${leaf.file} is no JSON — "encoded" names a field of a JSON recording`;
+  }
+  for (const key of place.field) {
+    value =
+      typeof value === "object" && value !== null
+        ? (value as Record<string | number, unknown>)[key]
+        : undefined;
+  }
+  const bytes =
+    typeof value === "string" ? decode(value, place.encoding) : undefined;
+  if (bytes === undefined) {
+    return `${at} is no ${place.encoding} text`;
+  }
+  if (place.offset + place.bytes > bytes.length) {
+    return `${at} holds ${bytes.length} bytes — offset ${place.offset} with ${place.bytes} bytes lies outside`;
+  }
+  const found =
+    place.order === "little"
+      ? bytes.readUIntLE(place.offset, place.bytes)
+      : bytes.readUIntBE(place.offset, place.bytes);
+  return found === leaf.recorded
+    ? undefined
+    : `${at} holds ${found} at offset ${place.offset}, not ${leaf.recorded} — the value comes from the recording, never from the adapter's run`;
+}
+
 /**
  * Why a recorded number does not prove anything: its file is no recording under `test/`, or the number does not stand
- * in it.
+ * in it — at its encoded place where the entry names one.
  *
  * @param leaf the recorded number with its file
  * @param readFile reads a file of the adapter
@@ -1000,6 +1102,14 @@ function notRecorded(
       : undefined;
   if (text === undefined) {
     return `"${file}" is no recorded file under test/`;
+  }
+  if (SUITE_FILE.test(file)) {
+    return `"${file}" is code of the test suite, no recording — its numbers are the test's own`;
+  }
+  if (leaf.encoded !== undefined) {
+    return isEncoded(leaf.encoded)
+      ? notEncoded(leaf, leaf.encoded, text)
+      : ENCODED_SHAPE;
   }
   if (
     !(text.match(NUMBER_TOKEN) ?? []).some((t) => Number(t) === leaf.recorded)

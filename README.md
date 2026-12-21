@@ -141,9 +141,34 @@ shares down to `ppt`, temperatures with their zero point, products, quotients an
 `N·m`, `µg/m³`, `m³/h`, `s^-1`) and every spelling of the role catalog (`mgdl`, `m` for minutes, `lbs`); `dB`, `dBm`
 and each currency (an ISO 4217 code, `€`, `$`, `£`) convert only to themselves, apparent and reactive power stay apart
 from watts. Every number with a unit that no entry covers is reported, and so is an
-entry whose sample has no number in the inventory, whose recorded value is 0, whose file is no recording under `test/`,
-or whose units do not convert. A missing file counts as one without entries; without `--unit-values` or on a live tree
+entry whose sample has no number in the inventory, whose recorded value is 0, whose file is no recording under `test/`
+— code of the test suite (`.js`, `.ts`, …) is none, its numbers are the test's own —, or whose units do not convert. A missing file counts as one without entries; without `--unit-values` or on a live tree
 (`--partial-tree`) the rule is reported as not judged.
+
+A number that stands only encoded in its recording — one byte of a base64 or hex frame — is named by its exact place in
+a JSON recording. The rule decodes the text itself and reads exactly these bytes as an unsigned integer; it never
+searches them:
+
+```json
+{
+  "h1310.segments.*.brightness": {
+    "id": "h1310.segments.0.brightness",
+    "recorded": 32,
+    "unit": "%",
+    "file": "test/fixtures/h1310.json",
+    "encoded": {
+      "field": ["op", "command", 1],
+      "encoding": "base64",
+      "offset": 3,
+      "bytes": 1
+    }
+  }
+}
+```
+
+`field` lists the keys and list positions that lead to the text, `encoding` is `base64` or `hex`, `offset` counts from
+0, `bytes` is 1 to 6, and more than one byte needs its `order`, `big` or `little`. A term of a computed value takes
+`encoded` the same way.
 
 A value the adapter computes from several recorded numbers — a share of two, a time left from three, a sum over
 programs — stands in no recording. Its entry names the operation over the recorded numbers instead of one number:

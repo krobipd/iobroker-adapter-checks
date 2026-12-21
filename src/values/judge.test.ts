@@ -1051,6 +1051,181 @@ describe("unit-value", () => {
     }
     expect(one({})).toEqual([`flood-flood.downloadSpeed: expected ${entry}`]);
   });
+  it("takes no number from the code of the test suite, whatever its extension", () => {
+    // govee-smart: 19 of its entries named test/inventory.js, whose numbers the suite sets itself
+    const objs = { "flood-flood.speedLimit": num("MB/s", "level") };
+    const judged = (file: string): string[] =>
+      unitRules(
+        unitInput(
+          objs,
+          { "flood-flood.speedLimit": 100 },
+          {
+            "flood-flood.speedLimit": {
+              id: "flood-flood.speedLimit",
+              recorded: 102400,
+              unit: "KiB/s",
+              file,
+            },
+          },
+          { readFile: () => "102400" },
+        ),
+      );
+    for (const ext of ["js", "ts", "mjs", "cjs", "mts", "cts", "tsx", "JS"]) {
+      expect(judged(`test/inventory.${ext}`)).toEqual([
+        `flood-flood.speedLimit: "test/inventory.${ext}" is code of the test suite, no recording — its numbers are the test's own`,
+      ]);
+    }
+    for (const file of ["test/a.json", "test/a.js.txt", "test/js/a.xml"]) {
+      expect(judged(file)).toEqual([]);
+    }
+  });
+  describe("a number that stands encoded in its recording", () => {
+    // govee-smart, issue #40 (H1310): the segment brightness 32 stands only as byte 0x20 of a base64 frame
+    // `aa a5 01 20 ff b2 5b 64 …`
+    const FRAME = "test/fixtures/h1310.json";
+    const base64 = "qqUBIP+yW2T/AABk/38AZP8AANw=";
+    const hex = "AAa50120ffb25b64";
+    const recording = JSON.stringify({
+      op: { command: ["other", base64], hex, n: 7, "a.b": "qqUBIP==x" },
+    });
+    const place = {
+      field: ["op", "command", 1],
+      encoding: "base64",
+      offset: 3,
+      bytes: 1,
+    };
+    const judged = (
+      encoded: unknown,
+      recorded = 32,
+      text = recording,
+      value = recorded,
+    ): string[] =>
+      unitRules(
+        unitInput(
+          { "flood-flood.brightness": num("%", "level.dimmer") },
+          { "flood-flood.brightness": value },
+          {
+            "flood-flood.brightness": {
+              id: "flood-flood.brightness",
+              recorded,
+              unit: "%",
+              file: FRAME,
+              encoded,
+            },
+          },
+          { readFile: (p) => (p === FRAME ? text : undefined) },
+        ),
+      );
+    const at = (field: unknown[]): string =>
+      `flood-flood.brightness: ${FRAME} at ${JSON.stringify(field)}`;
+
+    it("reads the bytes at the named place in base64 and hex, in both byte orders", () => {
+      expect(judged(place)).toEqual([]);
+      expect(
+        judged({ ...place, field: ["op", "hex"], encoding: "hex" }),
+      ).toEqual([]);
+      const unpadded = recording.replace(base64, base64.replace("=", ""));
+      expect(judged(place, 32, unpadded)).toEqual([]);
+      const wide = { ...place, offset: 2, bytes: 2 };
+      expect(judged({ ...wide, order: "big" }, 0x0120)).toEqual([]);
+      expect(judged({ ...wide, order: "little" }, 0x2001)).toEqual([]);
+      expect(judged({ ...place, offset: 19 }, 0xdc)).toEqual([]);
+      expect(
+        judged({ ...place, offset: 0, bytes: 6, order: "big" }, 0xaaa50120ffb2),
+      ).toEqual([]);
+    });
+    it("holds the decoded number against the inventory like every recorded one", () => {
+      expect(judged(place, 32, recording, 82)).toEqual([
+        "flood-flood.brightness: value 82 %, but the recorded 32 % is 32 %",
+      ]);
+    });
+    it("never searches the bytes: a number at another place proves nothing", () => {
+      expect(judged({ ...place, offset: 2 })).toEqual([
+        `${at(place.field)} holds 1 at offset 2, not 32 — the value comes from the recording, never from the adapter's run`,
+      ]);
+      expect(
+        judged({ ...place, offset: 2, bytes: 2, order: "little" }, 0x0120),
+      ).toEqual([
+        `${at(place.field)} holds 8193 at offset 2, not 288 — the value comes from the recording, never from the adapter's run`,
+      ]);
+    });
+    it("reports a place outside the bytes, a field that is no such text and a file that is no JSON", () => {
+      expect(judged({ ...place, offset: 20 })).toEqual([
+        `${at(place.field)} holds 20 bytes — offset 20 with 1 bytes lies outside`,
+      ]);
+      for (const field of [
+        ["op", "command", 2],
+        ["op", "command", "length"],
+        ["op", "n"],
+        ["op", "a.b"],
+        ["op", "hex", 0],
+        ["gone", "command", 1],
+      ]) {
+        expect(judged({ ...place, field })).toEqual([
+          `${at(field)} is no base64 text`,
+        ]);
+      }
+      expect(judged({ ...place, encoding: "hex" })).toEqual([
+        `${at(place.field)} is no hex text`,
+      ]);
+      expect(judged(place, 32, `frame ${base64}`)).toEqual([
+        `flood-flood.brightness: ${FRAME} is no JSON — "encoded" names a field of a JSON recording`,
+      ]);
+    });
+    it("reports a place whose form is incomplete", () => {
+      for (const encoded of [
+        null,
+        base64,
+        { ...place, field: "op.hex" },
+        { ...place, field: [] },
+        { ...place, field: ["op", null] },
+        { ...place, encoding: "utf8" },
+        { ...place, offset: -1 },
+        { ...place, offset: 1.5 },
+        { ...place, bytes: 0, order: "big" },
+        { ...place, bytes: 1.5, order: "big" },
+        { ...place, bytes: 7, order: "big" },
+        { ...place, bytes: 2 },
+        { ...place, order: "middle" },
+      ]) {
+        expect(judged(encoded)[0]).toContain(
+          '"encoded" expects { "field": [<key or position>, …]',
+        );
+      }
+    });
+    it("reads an encoded term of a computed value, and refuses the place beside a computation", () => {
+      const term = (encoded: unknown): Record<string, unknown> => ({
+        recorded: 32,
+        unit: "%",
+        file: FRAME,
+        encoded,
+      });
+      const one = (entry: Record<string, unknown>): string[] =>
+        unitRules(
+          unitInput(
+            { "flood-flood.brightness": num("%", "level.dimmer") },
+            { "flood-flood.brightness": 32 },
+            {
+              "flood-flood.brightness": {
+                id: "flood-flood.brightness",
+                ...entry,
+              },
+            },
+            { readFile: () => recording },
+          ),
+        );
+      const mean = [term(place), term(place)];
+      expect(one({ computed: { mean } })).toEqual([]);
+      expect(
+        one({
+          computed: { mean: [mean[0], term({ ...place, offset: 2 })] },
+        })[0],
+      ).toContain("holds 1 at offset 2, not 32");
+      expect(one({ computed: { mean }, encoded: place })[0]).toContain(
+        "expected {",
+      );
+    });
+  });
   it("reports every number with a unit that no entry covers, never a number without one or a text", () => {
     const objs = {
       "flood-flood.speedLimit": num("MB/s", "level"),

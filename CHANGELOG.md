@@ -3,6 +3,17 @@
 Written for the developer who pulls this package in: new checks, changed findings,
 changed defaults, changed signatures.
 
+## 0.44.0 (2026-12-21)
+
+Upgrading from 0.43.x changes what `unit-value` takes as a recording: an entry of `test/unit-values.json` whose `file`
+is code of the test suite gets a finding it did not get before.
+
+- `values` rule `unit-value`: a `.js`, `.ts`, `.mjs` or `.cjs` file (and their variants) under `test/` is no recording —
+  its numbers are the test's own. Name the recorded file the suite plays instead.
+- `values` rule `unit-value`: a number that stands only encoded in its recording can prove its datapoint. The new field
+  `encoded` names the place — `field`, `encoding` (`base64` or `hex`), `offset`, `bytes` and `order` —, and the rule
+  decodes the text and reads exactly these bytes.
+
 ## 0.43.0 (2026-11-24)
 
 Upgrading from 0.42.x removes one check; no adapter gets a finding it did not get before.
