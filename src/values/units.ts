@@ -612,8 +612,10 @@ function evaluate(term: Term): Quantity | string {
       absolute: false,
     };
   }
-  // a temperature is the one kind with an offset, so one kind is one way of carrying it
-  if (!parts.every((p) => sameKind(p.dims, first.dims))) {
+  // a temperature and a step of temperature share their dimensions and are two kinds all the same
+  const oneKind = (p: Quantity): boolean =>
+    sameKind(p.dims, first.dims) && p.absolute === first.absolute;
+  if (!parts.every(oneKind)) {
     return `"${term.op}" over values of different kinds`;
   }
   const sum = (r: number): number => parts.reduce((s, p) => s + at(r)(p), 0);

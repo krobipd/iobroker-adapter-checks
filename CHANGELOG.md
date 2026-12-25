@@ -11,8 +11,10 @@ or `‰°C` that proves a datapoint in `°C` or `°F` is judged as before.
 - `values` rule `unit-value`: a recorded number in `%°F`, `‱°F`, `%K` and the like keeps the zero point of its
   temperature — 720000 `‱°F` is 72 °F, no longer 104 °F, and 29515 `%K` is 22 °C. Correct entries of this form were red
   before. In every other product, quotient or power (`W/K`, `°C/h`) a degree stays a step without a zero point.
-- `computed`: such a temperature averages or gives its least or greatest value, as `°C` alone does; its sum is refused.
-  A temperature step worked out of other kinds (watts by watts per kelvin) converts without a zero point.
+- `computed`: such a temperature averages or gives its least or greatest value, as `°C` alone does; its sum, difference,
+  product and quotient are refused. A temperature step worked out of other kinds (watts by watts per kelvin) converts
+  without a zero point, and `mean`, `min` and `max` refuse it beside a temperature.
+- A temperature with the power 1 (`K^1`, `°F¹`) is the temperature itself and has its zero point.
 
 ## 0.44.1 (2026-12-25)
 
