@@ -3,6 +3,13 @@
 Written for the developer who pulls this package in: new checks, changed findings,
 changed defaults, changed signatures.
 
+## 0.44.1 (2026-12-25)
+
+Upgrading from 0.44.0 adds one encoding; no adapter gets a finding it did not get before.
+
+- `values` rule `unit-value`: `encoding` of an `encoded` place also takes `base64url`, the spelling with `-` and `_` in
+  place of `+` and `/`. `base64` stays as strict as before and refuses such a text.
+
 ## 0.44.0 (2026-12-21)
 
 Upgrading from 0.43.x changes what `unit-value` takes as a recording: an entry of `test/unit-values.json` whose `file`
