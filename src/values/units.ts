@@ -11,7 +11,8 @@
  *   `KB`) is read as 1000 or 1024, both are in use for the same text and a value only has to fit one of them; `KiB`, `MiB`, …
  *   are binary only, a bit takes a decimal prefix as 1000;
  * - shares down to parts per trillion (%, ‰, ‱, ppm, ppb, ppt);
- * - temperatures with their zero point (°C, °F, K) — an offset only where the text is the temperature alone;
+ * - temperatures with their zero point (°C, °F, K), alone or counted in a share of a degree (`%°C`, `‱°F`) — in every other
+ *   product, quotient or power (`W/K`, `°C/h`) a degree is a step without one;
  * - products (`kWh`, `N·m`, `kVarh`), quotients (`MB/s`, `µg/m³`) and powers (`m²`, `m3`, `s^-1`) of all of these;
  * - the level units dB and dBm and every currency (an ISO 4217 code, `€`, `$`, `£`) — each converts only to itself.
  *
@@ -35,7 +36,7 @@ interface UnitDef {
   dims: Dims;
   /** The factor to the coherent unit, once per reading of a byte prefix (decimal, binary); the same twice otherwise. */
   scales: readonly [number, number];
-  /** Added after scaling — an absolute temperature only. */
+  /** Added after scaling — an absolute temperature only, also counted in a share of a degree (`‱°F`). */
   offset?: number;
 }
 
@@ -346,7 +347,7 @@ function together(text: string, parts: number): UnitDef | undefined {
  * @param a the unit
  * @param b the other
  * @param power the power of the other
- * @returns the product, without an offset
+ * @returns the product; a share of a degree (`‱°F`) keeps the zero point, every other product has none
  */
 function times(a: UnitDef, b: UnitDef, power: number): UnitDef {
   const dims: Dims = { ...a.dims };
@@ -359,7 +360,26 @@ function times(a: UnitDef, b: UnitDef, power: number): UnitDef {
       a.scales[0] * b.scales[0] ** power,
       a.scales[1] * b.scales[1] ** power,
     ],
+    offset: power === 1 ? zeroPoint(a, b) : undefined,
   };
+}
+
+/**
+ * The zero point of a product: a share only counts the degrees of a temperature, so the temperature keeps its own.
+ *
+ * @param a the one unit
+ * @param b the other
+ * @returns the offset, or undefined where neither is a share
+ */
+function zeroPoint(a: UnitDef, b: UnitDef): number | undefined {
+  if (isShare(a)) {
+    return b.offset;
+  }
+  return isShare(b) ? a.offset : undefined;
+}
+
+function isShare(unit: UnitDef): boolean {
+  return Object.keys(unit.dims).length === 0;
 }
 
 /**
@@ -408,10 +428,6 @@ function definition(raw: string): UnitDef | undefined {
   const text = words ? `${words[1] ?? ""}bit/s` : raw;
   if (text === "") {
     return undefined;
-  }
-  const alone = UNITS[text];
-  if (alone?.offset !== undefined) {
-    return fromBase(alone);
   }
   let result: UnitDef = { dims: {}, scales: [1, 1] };
   const sides = text.split("/");
@@ -647,7 +663,9 @@ export function computeUnit(
       ...new Set(
         targets.flatMap((t) =>
           READINGS.map(
-            (r) => ((q.values[r] ?? 0) - (t.offset ?? 0)) / t.scales[r],
+            (r) =>
+              ((q.values[r] ?? 0) - (q.absolute ? (t.offset ?? 0) : 0)) /
+              t.scales[r],
           ),
         ),
       ),

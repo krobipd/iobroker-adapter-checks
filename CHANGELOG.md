@@ -3,6 +3,17 @@
 Written for the developer who pulls this package in: new checks, changed findings,
 changed defaults, changed signatures.
 
+## 0.44.2 (2026-12-25)
+
+Upgrading from 0.44.1 changes how `unit-value` converts a temperature counted in a share of a degree. An entry in `%°C`
+or `‰°C` that proves a datapoint in `°C` or `°F` is judged as before.
+
+- `values` rule `unit-value`: a recorded number in `%°F`, `‱°F`, `%K` and the like keeps the zero point of its
+  temperature — 720000 `‱°F` is 72 °F, no longer 104 °F, and 29515 `%K` is 22 °C. Correct entries of this form were red
+  before. In every other product, quotient or power (`W/K`, `°C/h`) a degree stays a step without a zero point.
+- `computed`: such a temperature averages or gives its least or greatest value, as `°C` alone does; its sum is refused.
+  A temperature step worked out of other kinds (watts by watts per kelvin) converts without a zero point.
+
 ## 0.44.1 (2026-12-25)
 
 Upgrading from 0.44.0 adds one encoding; no adapter gets a finding it did not get before.
