@@ -145,9 +145,9 @@ entry whose sample has no number in the inventory, whose recorded value is 0, wh
 — code of the test suite (`.js`, `.ts`, …) is none, its numbers are the test's own —, or whose units do not convert. A missing file counts as one without entries; without `--unit-values` or on a live tree
 (`--partial-tree`) the rule is reported as not judged.
 
-A number that stands only encoded in its recording — one byte of a base64 or hex frame — is named by its exact place in
-a JSON recording. The rule decodes the text itself and reads exactly these bytes as an unsigned integer; it never
-searches them:
+A number that stands only encoded in its recording — one byte of a base64, base64url or hex frame — is named by its exact
+place in a JSON recording. The rule decodes the text itself and reads exactly these bytes as an unsigned integer; it
+never searches them:
 
 ```json
 {
@@ -166,9 +166,10 @@ searches them:
 }
 ```
 
-`field` lists the keys and list positions that lead to the text, `encoding` is `base64` or `hex`, `offset` counts from
-0, `bytes` is 1 to 6, and more than one byte needs its `order`, `big` or `little`. A term of a computed value takes
-`encoded` the same way.
+`field` lists the keys and list positions that lead to the text, `encoding` is `base64`, `base64url` or `hex`, `offset`
+counts from 0, `bytes` is 1 to 6, and more than one byte needs its `order`, `big` or `little`. `base64url` is the spelling
+with `-` and `_` in place of `+` and `/`; a text that carries these signs is no `base64` text, and the other way round.
+A term of a computed value takes `encoded` the same way.
 
 A value the adapter computes from several recorded numbers — a share of two, a time left from three, a sum over
 programs — stands in no recording. Its entry names the operation over the recorded numbers instead of one number:

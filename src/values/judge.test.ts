@@ -1134,6 +1134,35 @@ describe("unit-value", () => {
         judged({ ...place, offset: 0, bytes: 6, order: "big" }, 0xaaa50120ffb2),
       ).toEqual([]);
     });
+    it("reads base64url, the spelling with - and _, only where it is named", () => {
+      // homeconnect: the cloud sends the program history in base64url, 189 stands in the bytes `00 bd`
+      const cloud = JSON.stringify({
+        status: [
+          {
+            key: "LaundryCare.Common.Status.Program.History.EffectiveTime",
+            value: "AL0A-QAMAAw",
+          },
+          { key: "with both signs", value: "AL0A-QBf_9QADAAM" },
+        ],
+      });
+      const time = {
+        field: ["status", 0, "value"],
+        encoding: "base64url",
+        offset: 0,
+        bytes: 2,
+        order: "big",
+      };
+      expect(judged(time, 189, cloud)).toEqual([]);
+      expect(
+        judged({ ...time, field: ["status", 1, "value"] }, 189, cloud),
+      ).toEqual([]);
+      expect(judged({ ...time, encoding: "base64" }, 189, cloud)).toEqual([
+        `${at(time.field)} is no base64 text`,
+      ]);
+      expect(judged({ ...place, encoding: "base64url" })).toEqual([
+        `${at(place.field)} is no base64url text`,
+      ]);
+    });
     it("holds the decoded number against the inventory like every recorded one", () => {
       expect(judged(place, 32, recording, 82)).toEqual([
         "flood-flood.brightness: value 82 %, but the recorded 32 % is 32 %",
@@ -1189,7 +1218,7 @@ describe("unit-value", () => {
         { ...place, order: "middle" },
       ]) {
         expect(judged(encoded)[0]).toContain(
-          '"encoded" expects { "field": [<key or position>, …]',
+          '"encoded" expects { "field": [<key or position>, …], "encoding": "base64", "base64url" or "hex", "offset"',
         );
       }
     });

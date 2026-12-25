@@ -47,8 +47,8 @@
  *   no recording carries the result) is proven by the operation over them instead: `computed` names a sum, mean,
  *   difference or quotient of recorded numbers, each in its unit and its file, worked out in the datapoint's unit
  *   (round 182). A file of the suite (`.js`, `.ts`, …) is no recording: its numbers are the test's own. A number that
- *   stands only encoded in its recording (a base64 or hex frame) is named by its exact place, `encoded`, and the judge
- *   decodes it itself, never searching the bytes (round 204). Needs the recorded values (`unitValues`); a live tree
+ *   stands only encoded in its recording (a base64, base64url or hex frame) is named by its exact place, `encoded`, and the
+ *   judge decodes it itself, never searching the bytes (round 204). Needs the recorded values (`unitValues`); a live tree
  *   (`partialTree`) is not judged.
  *
  * A finding the adapter cannot fix is declared in `test/readable-values.json` —
@@ -734,7 +734,8 @@ const SUITE_FILE = /\.[cm]?[jt]sx?$/i;
 interface Encoded {
   /** The keys and list positions that lead to the text. */
   field: (string | number)[];
-  encoding: "base64" | "hex";
+  /** `base64url` is base64 with `-` and `_` in place of `+` and `/`. */
+  encoding: "base64" | "base64url" | "hex";
   /** The first byte of the number, counted from 0. */
   offset: number;
   /** How many bytes it takes, 1 to 6. */
@@ -752,7 +753,7 @@ interface Leaf {
 }
 
 const ENCODED_SHAPE =
-  '"encoded" expects { "field": [<key or position>, …], "encoding": "base64" or "hex", "offset": <first byte, from 0>, "bytes": <1 to 6>, "order": "big" or "little" (for more than one byte) }';
+  '"encoded" expects { "field": [<key or position>, …], "encoding": "base64", "base64url" or "hex", "offset": <first byte, from 0>, "bytes": <1 to 6>, "order": "big" or "little" (for more than one byte) }';
 
 const LEAF_FIELDS =
   '"recorded": <number>, "unit": "<its unit>", "file": "test/<recording>"';
@@ -1011,7 +1012,9 @@ function isEncoded(v: unknown): v is Encoded {
     Array.isArray(v.field) &&
     v.field.length > 0 &&
     v.field.every((k) => typeof k === "string" || typeof k === "number") &&
-    (v.encoding === "base64" || v.encoding === "hex") &&
+    (v.encoding === "base64" ||
+      v.encoding === "base64url" ||
+      v.encoding === "hex") &&
     Number.isInteger(v.offset) &&
     Number(v.offset) >= 0 &&
     Number.isInteger(v.bytes) &&
