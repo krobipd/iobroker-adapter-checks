@@ -302,6 +302,17 @@ describe("convertUnit", () => {
   });
 });
 
+describe("a temperature with the power 1", () => {
+  it("is the temperature itself, with its zero point", () => {
+    for (const unit of ["K1", "K^1", "K¹"]) {
+      expect(round(convertUnit(293.15, unit, "°C"))).toEqual([20]);
+    }
+    for (const unit of ["°F1", "°F^1", "°F¹"]) {
+      expect(round(convertUnit(68, unit, "°C"))).toEqual([20]);
+    }
+  });
+});
+
 describe("computeUnit", () => {
   const n = (value: number, unit: string): Term => ({ value, unit });
   const readings = (term: Term, to: string): number[] | string => {
@@ -361,6 +372,20 @@ describe("computeUnit", () => {
     const step: Term = { op: "quotient", terms: [n(10, "W"), n(1, "W/K")] };
     expect(readings(step, "K")).toEqual([10]);
     expect(readings(step, "°F")).toEqual([18]);
+  });
+  it("refuses a temperature step beside a temperature, whichever stands first", () => {
+    const step: Term = { op: "quotient", terms: [n(200, "W"), n(10, "W/K")] };
+    for (const op of ["mean", "min", "max"] as const) {
+      for (const terms of [
+        [step, n(68, "°F")],
+        [n(68, "°F"), step],
+      ]) {
+        expect(readings({ op, terms }, "°F")).toBe(
+          `"${op}" over values of different kinds`,
+        );
+      }
+    }
+    expect(readings({ op: "mean", terms: [step, step] }, "K")).toEqual([20]);
   });
   it("takes a text the table does not hold as a kind of its own", () => {
     expect(
