@@ -137,8 +137,9 @@ reported; converted to the datapoint's `common.unit`, the inventory value lies w
 the rules of its standards, never looked up in a list: the SI units with every SI prefix and the units accepted beside
 them (SI Brochure, 9th edition), the usual units of devices (bar, °F, rpm, kn, psi, cal, …), bit and byte with decimal
 and binary prefixes (IEC 80000-13 — `kB`, `MB`, `GB` count as 1000 or 1024, `KiB`, `MiB` as 1024, a bit takes 1000),
-shares down to `ppt`, temperatures with their zero point, products, quotients and powers of all of these (`kWh`,
-`N·m`, `µg/m³`, `m³/h`, `s^-1`) and every spelling of the role catalog (`mgdl`, `m` for minutes, `lbs`); `dB`, `dBm`
+shares down to `ppt`, temperatures with their zero point, also counted in a share of a degree (`%°C`, `‱°F`), products,
+quotients and powers of all of these (`kWh`, `N·m`, `µg/m³`, `m³/h`, `s^-1`) and every spelling of the role catalog
+(`mgdl`, `m` for minutes, `lbs`); `dB`, `dBm`
 and each currency (an ISO 4217 code, `€`, `$`, `£`) convert only to themselves, apparent and reactive power stay apart
 from watts. Every number with a unit that no entry covers is reported, and so is an
 entry whose sample has no number in the inventory, whose recorded value is 0, whose file is no recording under `test/`

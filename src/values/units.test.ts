@@ -273,6 +273,22 @@ describe("convertUnit", () => {
     expect(round(convertUnit(293.15, "K", "°C"))).toEqual([20]);
     expect(round(convertUnit(20, "°C", "°F"))).toEqual([68]);
   });
+  it("keeps the zero point of a temperature counted in a share of a degree, on either side", () => {
+    expect(round(convertUnit(720000, "‱°F", "°F"))).toEqual([72]);
+    expect(round(convertUnit(720000, "‱°F", "°C"))).toEqual([22.2222]);
+    expect(round(convertUnit(29515, "%K", "°C"))).toEqual([22]);
+    expect(round(convertUnit(2130, "%°C", "°C"))).toEqual([21.3]);
+    expect(round(convertUnit(72, "°F", "%·°F"))).toEqual([7200]);
+    expect(round(convertUnit(7200, "°F·%", "°F"))).toEqual([72]);
+  });
+  it("takes a degree in any other product, quotient or power as a step without a zero point", () => {
+    expect(round(convertUnit(5, "W/°F", "W/°C"))).toEqual([9]);
+    expect(round(convertUnit(9, "°F/h", "K/h"))).toEqual([5]);
+    expect(round(convertUnit(9, "°F·h", "K·h"))).toEqual([5]);
+    expect(round(convertUnit(9, "%°F/h", "%K/h"))).toEqual([5]);
+    expect(round(convertUnit(81, "°F²", "K²"))).toEqual([25]);
+    expect(round(convertUnit(9, "°F/%", "K/%"))).toEqual([5]);
+  });
   it("converts a share to percent", () => {
     expect(round(convertUnit(0.5, "ratio", "%"))).toEqual([50]);
   });
@@ -333,6 +349,18 @@ describe("computeUnit", () => {
     expect(
       readings({ op: "mean", terms: [n(20, "°C"), n(30, "°C")] }, "°F"),
     ).toEqual([77]);
+  });
+  it("averages temperatures counted in a share of a degree and refuses their sum", () => {
+    const terms = [n(720000, "‱°F"), n(6800, "%°F")];
+    expect(readings({ op: "mean", terms }, "°F")).toEqual([70]);
+    expect(readings({ op: "sum", terms }, "°F")).toBe(
+      'an absolute temperature only averages or gives its least or greatest value — "sum" of one has no unit to convert',
+    );
+  });
+  it("gives a temperature step worked out of other kinds without a zero point", () => {
+    const step: Term = { op: "quotient", terms: [n(10, "W"), n(1, "W/K")] };
+    expect(readings(step, "K")).toEqual([10]);
+    expect(readings(step, "°F")).toEqual([18]);
   });
   it("takes a text the table does not hold as a kind of its own", () => {
     expect(
